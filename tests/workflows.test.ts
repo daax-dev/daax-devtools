@@ -29,4 +29,15 @@ describe("workflow jobs", () => {
     const missing = jobs.filter(({ job }) => !(Number(job["timeout-minutes"]) > 0)).map(({ id }) => id);
     expect(missing).toEqual([]);
   });
+
+  test("changes to the files these tests check trigger them", () => {
+    const { on } = parse(readFileSync(join(DIR, "generate-tests.yml"), "utf8")) as {
+      on: Record<"push" | "pull_request", { paths: string[] }>;
+    };
+    for (const event of ["push", "pull_request"] as const) {
+      expect(on[event].paths).toEqual(
+        expect.arrayContaining(["devcontainer/**", ".github/actions/**", ".github/workflows/**"]),
+      );
+    }
+  });
 });

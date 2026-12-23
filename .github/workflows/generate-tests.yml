@@ -5,7 +5,8 @@ name: generate-tests
 # compiles the generated Go against testcontainers-go, typechecks the generated
 # TypeScript against the testcontainers packages, and starts live postgres/redis
 # containers (Definition of Done: "generated code compiles and the container
-# starts on first run").
+# starts on first run"). The unit tests also check the image pins and the
+# workflows, so changes to those run it too.
 
 on:
   push:
@@ -17,7 +18,9 @@ on:
       - package.json
       - bun.lock
       - tsconfig.json
-      - .github/workflows/generate-tests.yml
+      - devcontainer/**
+      - .github/actions/**
+      - .github/workflows/**
   pull_request:
     paths:
       - src/generate-tests/**
@@ -26,7 +29,9 @@ on:
       - package.json
       - bun.lock
       - tsconfig.json
-      - .github/workflows/generate-tests.yml
+      - devcontainer/**
+      - .github/actions/**
+      - .github/workflows/**
 
 permissions:
   contents: read
