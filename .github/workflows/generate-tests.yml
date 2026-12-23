@@ -33,15 +33,16 @@ permissions:
 
 jobs:
   generator:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
 
@@ -55,5 +56,5 @@ jobs:
         run: bun run typecheck
 
       - name: Integration harness (compile + typecheck + live containers)
-        # the self-hosted runner provides a Docker daemon, so live container starts run.
+        # ubuntu-latest provides a Docker daemon, so live container starts run.
         run: bash scripts/verify-generated.sh
