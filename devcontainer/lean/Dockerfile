@@ -21,6 +21,9 @@ FROM dhi.io/python:3.14-alpine3.22-dev
 
 # System dependencies (no Go)
 # apk upgrade first to pull patched Alpine packages (e.g. openssl security fixes)
+# Alpine's npm only bootstraps the current npm and pnpm. Remove it in the same
+# layer: a copy left in any layer ships its outdated bundled dependencies, which
+# fail the publish CVE gate.
 RUN apk upgrade --no-cache && apk add --no-cache \
     bash \
     curl \
@@ -34,12 +37,11 @@ RUN apk upgrade --no-cache && apk add --no-cache \
     tar \
     gzip \
     libc-utils \
-    tmux
-
-# Upgrade npm and install pnpm
-RUN npm install -g npm@latest \
+    tmux \
+    && npm install -g npm@latest \
     && npm cache clean --force \
-    && npm install -g pnpm
+    && npm install -g pnpm \
+    && apk del --no-cache npm
 
 # Install GitHub CLI
 # Version: 2.102.1 (2026-10) - Go 1.27.3, x/net 0.60.0; older releases fail the publish CVE gate

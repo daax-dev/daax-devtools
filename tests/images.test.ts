@@ -111,6 +111,15 @@ describe("GitHub CLI pins", () => {
   });
 });
 
+describe("lean image", () => {
+  test("removes Alpine's npm in the layer that installs it", () => {
+    const steps = dockerfiles["lean/Dockerfile"]!.replaceAll("\\\n", " ").split("\n");
+    const install = steps.filter((step) => /^RUN .*\bapk add\b.*\snpm\s/.test(step));
+    expect(install.length).toBe(1);
+    expect(install[0]).toMatch(/npm install -g npm@\S+ .*&& apk del --no-cache npm\s*$/);
+  });
+});
+
 describe("code-server image", () => {
   const text = dockerfiles["Dockerfile.code-server"]!;
 
