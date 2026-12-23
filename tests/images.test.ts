@@ -92,3 +92,31 @@ describe("Herdr pins", () => {
     }
   });
 });
+
+describe("code-server image", () => {
+  const text = dockerfiles["Dockerfile.code-server"]!;
+
+  test("every base image is pinned by digest", () => {
+    const bases = [...text.matchAll(/^FROM (?:--\S+ )*(\S+)/gm)]
+      .map((match) => match[1]!)
+      .filter((base) => base !== "scratch");
+    expect(bases.length).toBeGreaterThan(0);
+    for (const base of bases) expect(base).toMatch(/:[^@]+@sha256:[0-9a-f]{64}$/);
+  });
+
+  test("fixuid keeps the setuid bit the entrypoint depends on", () => {
+    expect(text).toMatch(/^COPY --from=\S+ --chmod=4755 \S+ \/usr\/local\/bin\/fixuid$/m);
+  });
+
+  test("the base label names the pinned base", () => {
+    const pinned = capture("Dockerfile.code-server", text, /^FROM (codercom\/code-server:\S+) AS upstream$/m);
+    const name = label("Dockerfile.code-server", "org.opencontainers.image.base.name");
+    const digest = label("Dockerfile.code-server", "org.opencontainers.image.base.digest");
+    expect(`${name}@${digest}`).toBe(`docker.io/${pinned}`);
+  });
+
+  test("the build stage uses the Go release the image ships", () => {
+    const shipped = capture("Dockerfile.code-server", text, /^ARG GO_VERSION=(\S+)$/m);
+    expect(capture("Dockerfile.code-server", text, /^FROM .*golang:([\d.]+)-/m)).toBe(shipped);
+  });
+});

@@ -10,7 +10,60 @@
 #
 # Note: Node.js is intentionally omitted — codercom/code-server bundles it.
 
-FROM codercom/code-server:4.108.2
+# ── Go tools rebuilt from source ──────────────────────────────────────────────
+# The base image carries fixuid and git-lfs binaries built with old Go
+# releases, and a newer base does not refresh them. Rebuild both with the same
+# Go release the image ships. A separate stage keeps the module cache out of
+# the image; it runs on the build host's architecture and cross-compiles, so
+# the arm64 build does not run the compiler under emulation.
+# Keep the Go version here equal to GO_VERSION below.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS go-tools
+ARG TARGETARCH
+ARG FIXUID_VERSION=0.6.0
+ARG GIT_LFS_VERSION=3.8.1
+ARG GIT_LFS_COMMIT=a662a6dbfedf706cfa9fc7a5b7bcc7ba2e2c8a65
+ENV CGO_ENABLED=0
+RUN if [ -z "${TARGETARCH}" ]; then echo "ERROR: TARGETARCH is not set. Provide a valid architecture (amd64 or arm64)." >&2; exit 1; fi \
+    && mkdir /out \
+    && GOARCH="${TARGETARCH}" go install -trimpath -ldflags "-s -w" "github.com/boxboat/fixuid@v${FIXUID_VERSION}" \
+    && find /go/bin -type f -name fixuid -exec cp {} /out/fixuid \; \
+    && go version -m /out/fixuid
+# Built from the tagged commit rather than `go install`, because `go generate`
+# embeds the `git lfs help` text, which the published module leaves out, and
+# because the release pins an x/net older than GIT_LFS_X_NET_VERSION. Changing
+# go.mod is why the binary reports its module version as 3.8.1+dirty.
+ARG GIT_LFS_X_NET_VERSION=0.65.0
+RUN git clone --quiet --depth 1 --branch "v${GIT_LFS_VERSION}" https://github.com/git-lfs/git-lfs /src/git-lfs \
+    && cd /src/git-lfs \
+    && test "$(git rev-parse HEAD)" = "${GIT_LFS_COMMIT}" \
+    && go generate ./commands \
+    && go get "golang.org/x/net@v${GIT_LFS_X_NET_VERSION}" \
+    && GOARCH="${TARGETARCH}" go build -trimpath \
+        -ldflags "-s -w -X github.com/git-lfs/git-lfs/v3/config.GitCommit=$(git rev-parse --short=8 HEAD)" \
+        -o /out/git-lfs . \
+    && go version -m /out/git-lfs
+
+# Pinned by the multi-arch index digest, so a moved tag cannot change the base.
+# Since 4.136 the base is Debian 13 (trixie), which also moves the apt
+# toolchains: python3 3.11 -> 3.13, rustc 1.63 -> 1.85.
+FROM codercom/code-server:4.151.0@sha256:b38b1610d4571f3d63ef45ee6382ec5737fc333224f3e2e5a10e53bcead028ea AS upstream
+USER root
+RUN apt-get purge -y git-lfs && rm /usr/local/bin/fixuid
+
+# Overwriting or deleting a file in a later layer still ships the original in
+# the base layer, where image scanners find it. Copying the cleaned filesystem
+# into an empty image leaves the old binaries out of what is published.
+FROM scratch
+COPY --from=upstream / /
+# A copy does not carry the base's image config. These repeat it; compare with
+# `docker image inspect codercom/code-server:<version>` when bumping the base.
+ENV PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+ENV LANG=en_US.UTF-8
+ENV ENTRYPOINTD=/entrypoint.d
+ENV USER=coder
+WORKDIR /home/coder
+EXPOSE 8080
+ENTRYPOINT ["/usr/bin/entrypoint.sh", "--bind-addr", "0.0.0.0:8080", "."]
 
 USER root
 
@@ -31,9 +84,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # ── Go (sha256-verified) ───────────────────────────────────────────────────────
-ARG GO_VERSION=1.26.4
-ARG GO_SHA256_AMD64=1153d3d50e0ac764b447adfe05c2bcf08e889d42a02e0fe0259bd47f6733ad7f
-ARG GO_SHA256_ARM64=ef758ae7c6cf9267c9c0ef080b8965f453d89ab2d25d9eb22de4405925238768
+ARG GO_VERSION=1.27.5
+ARG GO_SHA256_AMD64=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+ARG GO_SHA256_ARM64=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb
 ARG TARGETARCH
 RUN if [ -z "${TARGETARCH}" ]; then echo "ERROR: TARGETARCH is not set. Provide a valid architecture (amd64 or arm64)." >&2; exit 1; fi \
     && GOARCH="${TARGETARCH}" \
@@ -50,10 +103,20 @@ RUN if [ -z "${TARGETARCH}" ]; then echo "ERROR: TARGETARCH is not set. Provide 
 
 ENV PATH="/usr/local/go/bin:${PATH}"
 
-# ── uv (Python package manager, installed in a venv, version-pinned) ─────────
-ARG UV_VERSION=0.4.27
+# fixuid runs from the entrypoint as the unprivileged user, so it must be setuid
+# root, as in the base image.
+COPY --from=go-tools --chmod=4755 /out/fixuid /usr/local/bin/fixuid
+COPY --from=go-tools --chmod=0755 /out/git-lfs /usr/local/bin/git-lfs
+RUN git-lfs install --skip-repo --system
+
+# ── uv (Python package manager, installed in a venv, version- and hash-pinned) ─
+ARG UV_VERSION=0.14.0
+ARG UV_WHEEL_SHA256_AMD64=db600d1278ae358b79cad74f956e1e147a9d234303dbf67c2749bb9f0446bb66
+ARG UV_WHEEL_SHA256_ARM64=8e0f49f43a6b8dffa1101e53543e751f8ef2b89e2554b820dfd556bc4a4ae3c3
 RUN python3 -m venv /opt/uv \
-    && /opt/uv/bin/pip install --no-cache-dir "uv==${UV_VERSION}" \
+    && printf 'uv==%s --hash=sha256:%s --hash=sha256:%s\n' "${UV_VERSION}" "${UV_WHEEL_SHA256_AMD64}" "${UV_WHEEL_SHA256_ARM64}" > /tmp/uv-requirements.txt \
+    && /opt/uv/bin/pip install --no-cache-dir --require-hashes --only-binary :all: -r /tmp/uv-requirements.txt \
+    && rm /tmp/uv-requirements.txt \
     && ln -sf /opt/uv/bin/uv /usr/local/bin/uv \
     && uv --version
 
@@ -79,6 +142,8 @@ RUN chmod +x /tmp/install-herdr.sh /usr/local/bin/daax-verify-herdr \
     && rm -f /tmp/install-herdr.sh
 
 RUN /usr/local/go/bin/go version \
+    && git-lfs version \
+    && test -u /usr/local/bin/fixuid \
     && python3 --version \
     && uv --version \
     && rustc --version \
@@ -88,6 +153,8 @@ RUN /usr/local/go/bin/go version \
 LABEL org.opencontainers.image.title="Daax Code Server"
 LABEL org.opencontainers.image.description="Code-server web IDE with language runtimes and Herdr terminal workspace management"
 LABEL org.opencontainers.image.vendor="jpoley"
+LABEL org.opencontainers.image.base.name="docker.io/codercom/code-server:4.151.0"
+LABEL org.opencontainers.image.base.digest="sha256:b38b1610d4571f3d63ef45ee6382ec5737fc333224f3e2e5a10e53bcead028ea"
 LABEL ai.daax.variant="code-server"
 LABEL ai.daax.includes="code-server,herdr,go,python,rust"
 LABEL ai.daax.versions.herdr="0.9.5"
