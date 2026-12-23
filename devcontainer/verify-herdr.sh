@@ -139,14 +139,14 @@ wait_for_server() {
   return 1
 }
 
-read_agent_until() {
-  local agent="$1"
+read_pane_until() {
+  local pane="$1"
   local token="$2"
   local out_file="$3"
   local i
 
   for ((i = 1; i <= 50; i++)); do
-    herdr agent read "$agent" --source recent --lines 50 >"$out_file" || true
+    herdr pane read "$pane" --source recent --lines 50 >"$out_file" || true
     if grep -q "$token" "$out_file"; then
       return 0
     fi
@@ -155,6 +155,11 @@ read_agent_until() {
 
   cat "$out_file" >&2 2>/dev/null || true
   return 1
+}
+
+# Print the first pane id in a Herdr JSON response file.
+pane_id_from() {
+  sed -n 's/.*"pane_id":"\([^"]*\)".*/\1/p' "$1" | head -n 1
 }
 
 runtime_smoke() {
@@ -183,23 +188,30 @@ runtime_smoke() {
   herdr workspace create --cwd "$tmp" --label daax-herdr-smoke --no-focus \
     >"$tmp/herdr-workspace-create.txt"
 
-  # shellcheck disable=SC2016
-  herdr agent start codex-smoke --cwd "$tmp" --no-focus -- \
-    /bin/sh -lc 'i=0; while [ "$i" -lt 40 ]; do echo C_OK; i=$((i + 1)); sleep 0.25; done; sleep 20' \
-    >"$tmp/herdr-agent-start-codex.txt"
-  # shellcheck disable=SC2016
-  herdr agent start claude-smoke --cwd "$tmp" --split right --no-focus -- \
-    /bin/sh -lc 'i=0; while [ "$i" -lt 40 ]; do echo D_OK; i=$((i + 1)); sleep 0.25; done; sleep 20' \
-    >"$tmp/herdr-agent-start-claude.txt"
+  # Two panes side by side, each running its own command. Since Herdr 0.8
+  # `agent start` only launches real agent CLIs, which need credentials, so the
+  # smoke drives plain panes. The shell computes each token, so matching it
+  # proves the command ran rather than that it was echoed at the prompt.
+  local first second
+  first="$(pane_id_from "$tmp/herdr-workspace-create.txt")"
+  [[ -n "$first" ]] || fail "herdr workspace create did not report a pane id"
+  herdr pane split --pane "$first" --direction right --cwd "$tmp" --no-focus \
+    >"$tmp/herdr-pane-split.txt"
+  second="$(pane_id_from "$tmp/herdr-pane-split.txt")"
+  [[ -n "$second" ]] || fail "herdr pane split did not report a pane id"
 
-  sleep 0.2
+  # shellcheck disable=SC2016
+  herdr pane run "$first" 'echo "FIRST_$((40 + 2))"' >"$tmp/herdr-pane-run-first.txt"
+  # shellcheck disable=SC2016
+  herdr pane run "$second" 'echo "SECOND_$((40 + 2))"' >"$tmp/herdr-pane-run-second.txt"
+
   herdr agent list >"$tmp/herdr-agent-list.txt"
   herdr pane list >"$tmp/herdr-pane-list.txt"
 
-  read_agent_until codex-smoke C_OK "$tmp/herdr-agent-read-codex.txt" \
-    || fail "codex-smoke output was not readable through Herdr"
-  read_agent_until claude-smoke D_OK "$tmp/herdr-agent-read-claude.txt" \
-    || fail "claude-smoke output was not readable through Herdr"
+  read_pane_until "$first" FIRST_42 "$tmp/herdr-pane-read-first.txt" \
+    || fail "first pane output was not readable through Herdr"
+  read_pane_until "$second" SECOND_42 "$tmp/herdr-pane-read-second.txt" \
+    || fail "second pane output was not readable through Herdr"
 
   herdr server stop >"$tmp/herdr-server-stop.txt"
   wait "$server_pid" >/dev/null 2>&1 || true
