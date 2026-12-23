@@ -93,6 +93,24 @@ describe("Herdr pins", () => {
   });
 });
 
+describe("GitHub CLI pins", () => {
+  const names = ["Dockerfile.base", "lean/Dockerfile"];
+  const arg = (name: string, key: string) =>
+    capture(name, dockerfiles[name]!, new RegExp(`^ARG ${key}=(\\S+)$`, "m"));
+
+  test("gh is at least 2.102.1, the first release that passes the publish gate", () => {
+    for (const name of names) {
+      expect(Bun.semver.order(arg(name, "GH_VERSION"), "2.102.1")).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  test("base and lean pin the same release and checksums", () => {
+    for (const key of ["GH_VERSION", "GH_SHA256_AMD64", "GH_SHA256_ARM64"]) {
+      expect(arg("lean/Dockerfile", key)).toBe(arg("Dockerfile.base", key));
+    }
+  });
+});
+
 describe("code-server image", () => {
   const text = dockerfiles["Dockerfile.code-server"]!;
 
