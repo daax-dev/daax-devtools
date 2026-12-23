@@ -102,9 +102,9 @@ RUN mkdir -p "$PNPM_HOME" && pnpm config set global-bin-dir "$PNPM_HOME"
 # Install Claude Code CLI. --allow-build lets pnpm run claude-code's postinstall
 # so the platform-native binary is fetched (pnpm v10+ blocks build scripts by
 # default, otherwise shipping a non-functional `claude` shim).
-# Pinned to the latest tag (2026-07-01) so a rebuild busts this layer and ships
+# Pinned to the latest tag (2026-12-23) so a rebuild busts this layer and ships
 # the current Claude Code rather than a cache-frozen older build.
-RUN pnpm install -g --allow-build=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.261 \
+RUN pnpm install -g --allow-build=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.357 \
     && timeout 15 claude --version
 
 # Install task management
@@ -140,9 +140,9 @@ RUN /home/vscode/.local/bin/uv cache clean \
 # Install Herdr from the official static Linux release binary. The same binary
 # runs on Alpine/musl because upstream ships it as static PIE.
 USER root
-ARG HERDR_VERSION=0.8.2
-ARG HERDR_SHA256_AMD64=976150a14d490c94b243ea2e1a7eb2dfb67f12e36b182db90936f6728e6aecf4
-ARG HERDR_SHA256_ARM64=f55610658e1c2e0d2aaef730b4b2ab885f7f8ba00285ab372bfb14f2e3d5b40d
+ARG HERDR_VERSION=0.9.5
+ARG HERDR_SHA256_AMD64=14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
+ARG HERDR_SHA256_ARM64=17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c
 ENV HERDR_VERSION="${HERDR_VERSION}"
 COPY install-herdr.sh /tmp/install-herdr.sh
 COPY verify-herdr.sh /usr/local/bin/daax-verify-herdr
@@ -167,8 +167,8 @@ LABEL org.opencontainers.image.title="Daax Lean"
 LABEL org.opencontainers.image.description="Minimal devcontainer: Claude Code + Flowspec + Herdr (no Go tools)"
 LABEL ai.daax.variant="lean"
 LABEL ai.daax.includes="claude-code,herdr,flowspec,backlog.md"
-LABEL ai.daax.versions.herdr="0.8.2"
+LABEL ai.daax.versions.herdr="0.9.5"
 LABEL ai.daax.licenses.herdr="AGPL-3.0-or-later"
-LABEL ai.daax.source.herdr="https://github.com/ogulcancelik/herdr/archive/refs/tags/v0.8.2.tar.gz"
+LABEL ai.daax.source.herdr="https://github.com/ogulcancelik/herdr/archive/refs/tags/v0.9.5.tar.gz"
 
 CMD ["zsh"]

@@ -68,9 +68,9 @@ RUN printf '\nexport GOPATH="$HOME/go"\nexport GOBIN="$HOME/go/bin"\nexport PATH
 # ── Verify ─────────────────────────────────────────────────────────────────────
 USER root
 # ── Herdr (sha256-verified) ───────────────────────────────────────────────────
-ARG HERDR_VERSION=0.8.2
-ARG HERDR_SHA256_AMD64=976150a14d490c94b243ea2e1a7eb2dfb67f12e36b182db90936f6728e6aecf4
-ARG HERDR_SHA256_ARM64=f55610658e1c2e0d2aaef730b4b2ab885f7f8ba00285ab372bfb14f2e3d5b40d
+ARG HERDR_VERSION=0.9.5
+ARG HERDR_SHA256_AMD64=14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
+ARG HERDR_SHA256_ARM64=17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c
 ENV HERDR_VERSION="${HERDR_VERSION}"
 COPY install-herdr.sh /tmp/install-herdr.sh
 COPY verify-herdr.sh /usr/local/bin/daax-verify-herdr
@@ -90,8 +90,8 @@ LABEL org.opencontainers.image.description="Code-server web IDE with language ru
 LABEL org.opencontainers.image.vendor="jpoley"
 LABEL ai.daax.variant="code-server"
 LABEL ai.daax.includes="code-server,herdr,go,python,rust"
-LABEL ai.daax.versions.herdr="0.8.2"
+LABEL ai.daax.versions.herdr="0.9.5"
 LABEL ai.daax.licenses.herdr="AGPL-3.0-or-later"
-LABEL ai.daax.source.herdr="https://github.com/ogulcancelik/herdr/archive/refs/tags/v0.8.2.tar.gz"
+LABEL ai.daax.source.herdr="https://github.com/ogulcancelik/herdr/archive/refs/tags/v0.9.5.tar.gz"
 
 USER coder

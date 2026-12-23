@@ -24,13 +24,13 @@
 # =============================================================================
 # VERSION TRACKING - Update these when upgrading AI CLI tools
 # =============================================================================
-# Last updated: 2026-09-05
-# Claude Code:    @anthropic-ai/claude-code@2.1.261   (pinned; dist-tag latest)
-# GitHub Copilot: @github/copilot@1.0.83              (pinned; dist-tag latest)
-# OpenAI Codex:   @openai/codex@0.153.4               (pinned; dist-tag latest)
-# Google Gemini:  @google/gemini-cli@0.58.0           (pinned; dist-tag latest)
+# Last updated: 2026-12-23
+# Claude Code:    @anthropic-ai/claude-code@2.1.357   (pinned; dist-tag latest)
+# GitHub Copilot: @github/copilot@1.0.129             (pinned; dist-tag latest)
+# OpenAI Codex:   @openai/codex@0.180.0               (pinned; dist-tag latest)
+# Google Gemini:  @google/gemini-cli@0.74.1           (pinned; dist-tag latest)
 # OpenCode:       opencode-ai                         (unpinned — out of scope of 2026-05 pin pass)
-# Herdr:          0.8.2                               (pinned; checksum verified)
+# Herdr:          0.9.5                               (pinned; checksum verified)
 # Kiro CLI:       @anthropic-ai/kiro                  (UNAVAILABLE — npm 404; install falls back gracefully)
 # Agent Browser:  agent-browser                       (unpinned — out of scope)
 # MCP Inspector:  @modelcontextprotocol/inspector     (unpinned — out of scope)
@@ -94,10 +94,10 @@ ARG CLI_REFRESH=0
 # glibc and its JS fallback requires Node >=24; do not bodge it in this layer.
 RUN echo "CLI refresh token: ${CLI_REFRESH}" \
     && pnpm config set global-bin-dir "${PNPM_HOME}" \
-    && pnpm install -g --allow-build=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.261 \
-    && ( pnpm install -g @github/copilot@1.0.83 || echo "Note: GitHub Copilot CLI not installed (optional - requires Copilot subscription)" ) \
-    && pnpm install -g @openai/codex@0.153.4 \
-    && pnpm install -g @google/gemini-cli@0.58.0 \
+    && pnpm install -g --allow-build=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.357 \
+    && ( pnpm install -g @github/copilot@1.0.129 || echo "Note: GitHub Copilot CLI not installed (optional - requires Copilot subscription)" ) \
+    && pnpm install -g @openai/codex@0.180.0 \
+    && pnpm install -g @google/gemini-cli@0.74.1 \
     && pnpm install -g --allow-build=opencode-ai opencode-ai \
     && ( pnpm install -g @anthropic-ai/kiro || echo "Note: Kiro CLI not installed (optional - may require auth)" ) \
     && ( pnpm install -g agent-browser || echo "Note: Agent Browser not installed (optional)" ) \
@@ -131,9 +131,9 @@ RUN echo "=== Cleaning build caches ===" \
 # HERDR - Terminal workspace manager for AI coding agents
 # =============================================================================
 ARG TARGETARCH
-ARG HERDR_VERSION=0.8.2
-ARG HERDR_SHA256_AMD64=976150a14d490c94b243ea2e1a7eb2dfb67f12e36b182db90936f6728e6aecf4
-ARG HERDR_SHA256_ARM64=f55610658e1c2e0d2aaef730b4b2ab885f7f8ba00285ab372bfb14f2e3d5b40d
+ARG HERDR_VERSION=0.9.5
+ARG HERDR_SHA256_AMD64=14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
+ARG HERDR_SHA256_ARM64=17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c
 ENV HERDR_VERSION="${HERDR_VERSION}"
 COPY install-herdr.sh /tmp/install-herdr.sh
 COPY verify-herdr.sh /usr/local/bin/daax-verify-herdr
@@ -153,14 +153,14 @@ LABEL org.opencontainers.image.licenses="MIT"
 LABEL org.opencontainers.image.base.name="jpoley/daax-agents-base:latest"
 LABEL ai.daax.variant="core"
 LABEL ai.daax.includes="claude-code,copilot,codex,gemini,opencode,herdr,kiro,agent-browser,mcp-inspector"
-LABEL ai.daax.versions.claude-code="2.1.261"
-LABEL ai.daax.versions.copilot="1.0.83"
-LABEL ai.daax.versions.codex="0.153.4"
-LABEL ai.daax.versions.gemini-cli="0.58.0"
-LABEL ai.daax.versions.herdr="0.8.2"
+LABEL ai.daax.versions.claude-code="2.1.357"
+LABEL ai.daax.versions.copilot="1.0.129"
+LABEL ai.daax.versions.codex="0.180.0"
+LABEL ai.daax.versions.gemini-cli="0.74.1"
+LABEL ai.daax.versions.herdr="0.9.5"
 LABEL ai.daax.licenses.herdr="AGPL-3.0-or-later"
-LABEL ai.daax.source.herdr="https://github.com/ogulcancelik/herdr/archive/refs/tags/v0.8.2.tar.gz"
-LABEL ai.daax.versions.pinned-as-of="2026-09-05"
+LABEL ai.daax.source.herdr="https://github.com/ogulcancelik/herdr/archive/refs/tags/v0.9.5.tar.gz"
+LABEL ai.daax.versions.pinned-as-of="2026-12-23"
 
 # Verify installations and print versions for debugging
 # Note: Some CLIs may hang on --version, so we use timeout for safety:

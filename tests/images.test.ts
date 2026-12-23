@@ -1,0 +1,94 @@
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const DIR = join(import.meta.dir, "..", "devcontainer");
+const read = (path: string) => readFileSync(join(DIR, path), "utf8");
+
+const dockerfiles = Object.fromEntries(
+  [
+    ...readdirSync(DIR).filter((name) => name.startsWith("Dockerfile")),
+    "lean/Dockerfile",
+  ].map((name) => [name, read(name)]),
+);
+const installer = read("install-herdr.sh");
+const verifier = read("verify-herdr.sh");
+const readme = read("README.md");
+
+/** First capture group of a pattern that must match; names the file if not. */
+function capture(name: string, text: string, pattern: RegExp): string {
+  const value = text.match(pattern)?.[1];
+  if (value === undefined) throw new Error(`${name}: no match for ${pattern}`);
+  return value;
+}
+
+const label = (name: string, key: string) =>
+  capture(name, dockerfiles[name]!, new RegExp(`^LABEL ${key.replaceAll(".", "\\.")}="([^"]+)"$`, "m"));
+
+const cliPin = (name: string, pkg: string) =>
+  capture(name, dockerfiles[name]!, new RegExp(`^(?!#).*pnpm install -g .*${pkg}@(\\d+\\.\\d+\\.\\d+)\\b`, "m"));
+
+describe("AI CLI pins", () => {
+  test("Claude Code is at least 2.1.251, and the same in core and lean", () => {
+    const pins = ["Dockerfile.core", "lean/Dockerfile"].map((name) => cliPin(name, "@anthropic-ai/claude-code"));
+    for (const pin of pins) {
+      expect(Bun.semver.order(pin, "2.1.251")).toBeGreaterThanOrEqual(0);
+    }
+    expect(new Set(pins).size).toBe(1);
+  });
+
+  test("core labels and version comments report the versions core installs", () => {
+    const core = dockerfiles["Dockerfile.core"]!;
+    for (const [pkg, key] of [
+      ["@anthropic-ai/claude-code", "claude-code"],
+      ["@github/copilot", "copilot"],
+      ["@openai/codex", "codex"],
+      ["@google/gemini-cli", "gemini-cli"],
+    ] as const) {
+      const pin = cliPin("Dockerfile.core", pkg);
+      expect(label("Dockerfile.core", `ai.daax.versions.${key}`)).toBe(pin);
+      expect(capture("Dockerfile.core", core, new RegExp(`^# .*${pkg}@(\\S+) +\\(pinned`, "m"))).toBe(pin);
+    }
+  });
+});
+
+describe("Herdr pins", () => {
+  // Everything but the base layer ships Herdr, directly or through core.
+  const shipping = Object.keys(dockerfiles).filter((name) => name !== "Dockerfile.base");
+  const installing = shipping.filter((name) => dockerfiles[name]!.includes("COPY install-herdr.sh"));
+
+  test("one version across Dockerfiles, labels, scripts and README", () => {
+    expect(installing.toSorted()).toEqual(
+      ["Dockerfile", "Dockerfile.code-server", "Dockerfile.core", "lean/Dockerfile"].toSorted(),
+    );
+    const versions: Record<string, string> = {
+      installer: capture("install-herdr.sh", installer, /HERDR_VERSION:-([\d.]+)\}/),
+      verifier: capture("verify-herdr.sh", verifier, /HERDR_VERSION:-([\d.]+)\}/),
+      readme: capture("README.md", readme, /pinned to `([\d.]+)`/),
+      "readme source": capture("README.md", readme, /herdr\/archive\/refs\/tags\/v([\d.]+)\.tar\.gz/),
+    };
+    for (const name of installing) {
+      versions[`${name} ARG`] = capture(name, dockerfiles[name]!, /^ARG HERDR_VERSION=(\S+)$/m);
+    }
+    for (const name of shipping) {
+      versions[`${name} label`] = label(name, "ai.daax.versions.herdr");
+      versions[`${name} source`] = capture(
+        name,
+        label(name, "ai.daax.source.herdr"),
+        /\/v([\d.]+)\.tar\.gz$/,
+      );
+    }
+    const expected = Object.fromEntries(Object.keys(versions).map((key) => [key, versions.installer!]));
+    expect(versions).toEqual(expected);
+  });
+
+  test("one checksum pair across Dockerfiles and install-herdr.sh", () => {
+    for (const arch of ["AMD64", "ARM64"]) {
+      const sums = installing.map((name) =>
+        capture(name, dockerfiles[name]!, new RegExp(`^ARG HERDR_SHA256_${arch}=([0-9a-f]{64})$`, "m")),
+      );
+      sums.push(capture("install-herdr.sh", installer, new RegExp(`HERDR_SHA256_${arch}:-([0-9a-f]{64})\\}`)));
+      expect(new Set(sums).size).toBe(1);
+    }
+  });
+});
