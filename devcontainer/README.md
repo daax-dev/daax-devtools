@@ -106,7 +106,7 @@ The devcontainer directory contains multiple Dockerfile variants for different u
 | Dockerfile | Image Name | Base | Key Features | When to Use |
 |------------|------------|------|--------------|-------------|
 | `Dockerfile.base` | `daax-agents-base` | `node:22-bookworm-slim` | Python 3.x, Node.js 22, pnpm, uv, gh CLI, oh-my-posh, tmux, neovim, btop, fzf, asciinema, ruff, pytest | Never directly - this is the foundation layer |
-| `Dockerfile.core` | `daax-agents-core` | `daax-agents-base` | All AI CLIs (Claude, Copilot, Codex, Gemini, OpenCode, Kiro), Herdr, Agent Browser, MCP Inspector | When you only need AI coding assistants without task frameworks |
+| `Dockerfile.core` | `daax-agents-core` | `daax-agents-base` | All AI CLIs (Claude, Copilot, Codex, Gemini, OpenCode), Herdr, Agent Browser, MCP Inspector | When you only need AI coding assistants without task frameworks |
 | `Dockerfile` | `daax-agents` | `daax-agents-base` | AI CLIs + Herdr + Flowspec + Backlog.md + OpenSpec + GSD (all-in-one) | Full-featured default image with all tools |
 | `Dockerfile.flowspec` | `daax-agents-flowspec` | `daax-agents-core` | Core + Herdr + Flowspec CLI + Backlog.md | Specification-driven development with task management |
 | `Dockerfile.gsd` | `daax-agents-gsd` | `daax-agents-core` | Core + Herdr + get-shit-done-cc | Task execution framework for Claude Code |
@@ -156,7 +156,7 @@ dhi.io/python:3.13-alpine3.22-dev (Alpine-based, separate tree)
 |------|---------|-----------|----------------------|
 | Claude Code | `claude` | OAuth (browser) | Claude Pro/Max |
 | GitHub Copilot | `copilot` | OAuth (browser) | Copilot Pro/Business |
-| [Kiro](https://kiro.dev/) | `kiro-cli` | OAuth (browser) | Kiro Free/Pro |
+| [Kiro](https://kiro.dev/) (not in the published images; build `Dockerfile` with `KIRO_INSTALL_SHA256`) | `kiro-cli` | OAuth (browser) | Kiro Free/Pro |
 | [OpenAI Codex](https://platform.openai.com/docs/overview) | `codex` | OAuth or API Key | ChatGPT Plus/Pro/Team or OpenAI API |
 | Google Gemini | `gemini` | API Key | Google AI API |
 | [OpenCode](https://github.com/opencode-ai/opencode) | `opencode` | API Key | OpenAI/Anthropic API |
@@ -208,7 +208,7 @@ Detach and reconnect through the browser, then run
 
 | Tool | Command | Description |
 |------|---------|-------------|
-| backlog.md | `backlog` | Task management CLI |
+| backlog.md | `backlog` | Task management CLI (the lean image compiles it from source, because upstream publishes no Alpine build) |
 | flowspec | `flowspec` | Flowspec CLI |
 
 ### Debugging Tools
@@ -626,6 +626,24 @@ There is no CI in this repo — no `.github/workflows/` directory and no schedul
 - Push to Docker Hub: `./push.sh`.
 
 Suggested cadence (manual): rebuild the base layer ~monthly to refresh system packages, and the tools layer ~weekly to pick up the latest AI CLIs.
+
+### Image Checks
+
+Every image runs `daax-verify-clis` while it builds. It starts each CLI the
+image ships and fails the build if one is missing or does not start. When you
+add a CLI, pin its version, add it to that image's `daax-verify-clis` list and
+to its `ai.daax.includes` label.
+
+Pull requests that change `devcontainer/` or a shell script are linted, and the
+images they affect are built for amd64 without being pushed. To run the same
+build locally:
+
+```bash
+scripts/check-images.sh origin/main
+```
+
+The lean image is not built on pull requests, because its base image needs a
+registry login. Build it locally when you change it.
 
 ### Monitoring Updates
 

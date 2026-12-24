@@ -6,7 +6,7 @@
 # - Backlog.md (task management)
 #
 # Includes all AI CLIs from core layer:
-# - Claude Code, Copilot, Codex, Gemini, OpenCode, Kiro
+# - Claude Code, Copilot, Codex, Gemini, OpenCode
 # - Agent Browser, MCP Inspector
 #
 # Build order:
@@ -25,7 +25,7 @@
 # =============================================================================
 # Last updated: 2026-02-21
 # Flowspec: v0.4.004 (pinned)
-# Backlog.md: backlog.md (latest - needs ignore-scripts=false for postinstall)
+# Backlog.md: backlog.md@2.0.5 (pinned)
 # =============================================================================
 
 # Use the core image with AI CLIs
@@ -42,10 +42,8 @@ ENV PATH="/home/vscode/.local/bin:${PNPM_HOME}:${GOPATH}/bin:/usr/local/bin:${PA
 # =============================================================================
 # Install backlog.md for task management
 # Note: Base image is now Debian (glibc), so no gcompat/musl workarounds needed
-# SECURITY NOTE: Unpinned for MVP - backlog.md is a first-party tool under active development.
-# For production hardening, pin to specific version: pnpm install -g backlog.md@x.x.x
-# See Copilot review on PR #286 for tracking.
-RUN pnpm install -g backlog.md \
+ARG BACKLOG_VERSION=2.0.5
+RUN pnpm install -g backlog.md@${BACKLOG_VERSION} \
     && echo "backlog.md installed successfully" \
     && backlog --version
 
@@ -108,20 +106,11 @@ LABEL ai.daax.versions.herdr="0.9.5"
 LABEL ai.daax.licenses.herdr="AGPL-3.0-or-later"
 LABEL ai.daax.source.herdr="https://github.com/ogulcancelik/herdr/archive/refs/tags/v0.9.5.tar.gz"
 
-# Verify installations and print versions for debugging
-RUN echo "=== Flowspec Layer Installation Verification ===" \
-    && echo "--- Inherited from Core ---" \
-    && echo "Python: $(python --version)" \
-    && echo "Node: $(node --version)" \
-    && echo "pnpm: $(pnpm --version)" \
-    && echo "uv: $(/home/vscode/.local/bin/uv --version)" \
-    && echo "claude: $(timeout 5 claude --version 2>&1 || echo 'not installed')" \
-    && echo "herdr: $(timeout 5 herdr --version 2>&1 || echo 'not installed')" \
-    && echo "--- Flowspec Layer Tools ---" \
-    && echo "flowspec: $(flowspec --version 2>&1 || echo 'not installed')" \
-    && echo "backlog: $(timeout 5 backlog --version 2>&1 || echo 'not installed')" \
-    && daax-verify-herdr build \
-    && echo "PATH: $PATH"
+# Fail the build unless every CLI this image ships starts, core's included.
+COPY --chmod=0755 verify-clis.sh /usr/local/bin/daax-verify-clis
+RUN daax-verify-clis python node pnpm uv claude copilot codex gemini opencode herdr \
+        agent-browser mcp-inspector flowspec backlog \
+    && daax-verify-herdr build
 
 # Default command
 CMD ["zsh"]

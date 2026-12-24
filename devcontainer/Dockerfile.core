@@ -2,7 +2,7 @@
 # Published to Docker Hub: jpoley/daax-agents-core
 #
 # This Dockerfile builds on the BASE layer (daax-agents-base) and adds:
-# - AI coding assistant CLIs (Claude Code, Copilot, Codex, Gemini, OpenCode, Kiro)
+# - AI coding assistant CLIs (Claude Code, Copilot, Codex, Gemini, OpenCode)
 # - Agent Browser and MCP Inspector
 #
 # Does NOT include: flowspec, backlog.md, openspec, get-shit-done-cc
@@ -29,11 +29,11 @@
 # GitHub Copilot: @github/copilot@1.0.129             (pinned; dist-tag latest)
 # OpenAI Codex:   @openai/codex@0.180.0               (pinned; dist-tag latest)
 # Google Gemini:  @google/gemini-cli@0.74.1           (pinned; dist-tag latest)
-# OpenCode:       opencode-ai                         (unpinned — out of scope of 2026-05 pin pass)
+# OpenCode:       opencode-ai@1.19.6                  (pinned; dist-tag latest)
 # Herdr:          0.9.5                               (pinned; checksum verified)
 # Kiro CLI:       @anthropic-ai/kiro                  (UNAVAILABLE — npm 404; install falls back gracefully)
-# Agent Browser:  agent-browser                       (unpinned — out of scope)
-# MCP Inspector:  @modelcontextprotocol/inspector     (unpinned — out of scope)
+# Agent Browser:  agent-browser@0.45.1                (pinned; dist-tag latest)
+# MCP Inspector:  @modelcontextprotocol/inspector@2.20.0 (pinned; dist-tag latest)
 #
 # Pin pass scope: daax-dev/daax-web issues #3, #6, #7, #8, #9, master #4.
 # Issue #5 (Kiro) stays open — @anthropic-ai/kiro is not on the npm registry.
@@ -56,31 +56,16 @@ COPY --chown=vscode:vscode daax.omp.json /home/vscode/.config/daax.omp.json
 # AI CODING ASSISTANT CLIs - This layer updates frequently
 # =============================================================================
 # Install AI coding assistant CLIs
-# Note: These are optional, best-effort installs. Some packages may not be published yet.
 # pnpm v10+ blocks build scripts by default; we allow them for native modules
-# SECURITY NOTE: Packages installed without version pinning for MVP flexibility.
-# AI CLIs update frequently with breaking changes. For production hardening:
-# - Pin versions: pnpm install -g @anthropic-ai/claude-code@1.x.x
-# - Use lockfile: pnpm import from package-lock.json
-# - Verify checksums with npm audit or similar tooling
-# See Copilot review comments on PRs #282, #285, #286 for tracking.
 # IMPORTANT: Configure pnpm global-bin-dir to avoid "not in PATH" errors
 #
-# CLI_REFRESH busts the Docker layer cache for the AI-CLI install below so a
-# rebuild actually re-fetches the CURRENT latest @anthropic-ai/claude-code
-# (and the other CLIs) instead of reusing a months-old cached layer.
-# Intentionally NOT version-pinned — pass a fresh value each build, e.g.
-# `docker build --build-arg CLI_REFRESH=$(date +%s) ...` (or `--no-cache`).
+# CLI_REFRESH re-runs the install layer without a version change, e.g.
+# `docker build --build-arg CLI_REFRESH=$(date +%s) ...`.
 ARG CLI_REFRESH=0
-# NOTE on shell structure: each optional install is wrapped in its OWN
-# subshell `( pnpm install -g X || echo "Note: ..." )` so the `||` fallback
-# binds ONLY to that install. Without the subshell, `A && B || C && D` lets a
-# failure in an earlier `&&` segment (e.g. `pnpm config set`) fall through to
-# the next `|| echo` and then keep going, masking the real error. The four
-# REQUIRED CLIs (claude, codex, gemini, opencode) deliberately have NO
-# `|| echo` fallback: they must fail the build immediately, consistent with
-# the hard verification gate below — shipping them broken is the exact bug
-# this change fixes, so "optional" framing for them would be misleading.
+# Every CLI is required, so none has an `|| echo` fallback: one that fails to
+# install fails the build. Kiro is the exception, because its npm package does
+# not exist; it has its own subshell so that its fallback cannot hide an earlier
+# failure. The image does not claim to ship it.
 # pnpm v10+ blocks dependency build scripts by default, which skips the
 # platform-native optionalDependency postinstall for claude-code and opencode,
 # leaving `claude`/`opencode` as non-functional shims ("native binary not
@@ -92,16 +77,23 @@ ARG CLI_REFRESH=0
 # at a node_modules tree).
 # NOTE: @github/copilot is deliberately NOT repaired here — its native binary is
 # glibc and its JS fallback requires Node >=24; do not bodge it in this layer.
+ARG CLAUDE_CODE_VERSION=2.1.357
+ARG COPILOT_VERSION=1.0.129
+ARG CODEX_VERSION=0.180.0
+ARG GEMINI_CLI_VERSION=0.74.1
+ARG OPENCODE_VERSION=1.19.6
+ARG AGENT_BROWSER_VERSION=0.45.1
+ARG MCP_INSPECTOR_VERSION=2.20.0
 RUN echo "CLI refresh token: ${CLI_REFRESH}" \
     && pnpm config set global-bin-dir "${PNPM_HOME}" \
-    && pnpm install -g --allow-build=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.357 \
-    && ( pnpm install -g @github/copilot@1.0.129 || echo "Note: GitHub Copilot CLI not installed (optional - requires Copilot subscription)" ) \
-    && pnpm install -g @openai/codex@0.180.0 \
-    && pnpm install -g @google/gemini-cli@0.74.1 \
-    && pnpm install -g --allow-build=opencode-ai opencode-ai \
-    && ( pnpm install -g @anthropic-ai/kiro || echo "Note: Kiro CLI not installed (optional - may require auth)" ) \
-    && ( pnpm install -g agent-browser || echo "Note: Agent Browser not installed (optional)" ) \
-    && ( pnpm install -g @modelcontextprotocol/inspector || echo "Note: MCP Inspector not installed (optional)" )
+    && pnpm install -g --allow-build=@anthropic-ai/claude-code @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
+    && pnpm install -g @github/copilot@${COPILOT_VERSION} \
+    && pnpm install -g @openai/codex@${CODEX_VERSION} \
+    && pnpm install -g @google/gemini-cli@${GEMINI_CLI_VERSION} \
+    && pnpm install -g --allow-build=opencode-ai opencode-ai@${OPENCODE_VERSION} \
+    && pnpm install -g agent-browser@${AGENT_BROWSER_VERSION} \
+    && pnpm install -g @modelcontextprotocol/inspector@${MCP_INSPECTOR_VERSION} \
+    && ( pnpm install -g @anthropic-ai/kiro || echo "Note: Kiro CLI not installed (not published to npm)" )
 
 # Fix pnpm package vulnerabilities by forcing semver upgrade
 # - CVE-2022-25883: semver@<7.5.2 -> >=7.5.2 (ReDoS vulnerability; fixed in semver 7.5.2)
@@ -146,60 +138,26 @@ RUN daax-verify-herdr build
 
 # Labels for Docker Hub
 LABEL org.opencontainers.image.title="Daax Agents Core"
-LABEL org.opencontainers.image.description="Core development container with AI coding assistants (Claude Code, Codex, Gemini, GitHub Copilot, OpenCode, Kiro)"
+LABEL org.opencontainers.image.description="Core development container with AI coding assistants (Claude Code, Codex, Gemini, GitHub Copilot, OpenCode)"
 LABEL org.opencontainers.image.source="https://github.com/peregrinesummit/daax"
 LABEL org.opencontainers.image.vendor="jpoley"
 LABEL org.opencontainers.image.licenses="MIT"
 LABEL org.opencontainers.image.base.name="jpoley/daax-agents-base:latest"
 LABEL ai.daax.variant="core"
-LABEL ai.daax.includes="claude-code,copilot,codex,gemini,opencode,herdr,kiro,agent-browser,mcp-inspector"
-LABEL ai.daax.versions.claude-code="2.1.357"
-LABEL ai.daax.versions.copilot="1.0.129"
-LABEL ai.daax.versions.codex="0.180.0"
-LABEL ai.daax.versions.gemini-cli="0.74.1"
+LABEL ai.daax.includes="claude-code,copilot,codex,gemini,opencode,herdr,agent-browser,mcp-inspector"
+LABEL ai.daax.versions.claude-code="${CLAUDE_CODE_VERSION}"
+LABEL ai.daax.versions.copilot="${COPILOT_VERSION}"
+LABEL ai.daax.versions.codex="${CODEX_VERSION}"
+LABEL ai.daax.versions.gemini-cli="${GEMINI_CLI_VERSION}"
 LABEL ai.daax.versions.herdr="0.9.5"
 LABEL ai.daax.licenses.herdr="AGPL-3.0-or-later"
 LABEL ai.daax.source.herdr="https://github.com/ogulcancelik/herdr/archive/refs/tags/v0.9.5.tar.gz"
 LABEL ai.daax.versions.pinned-as-of="2026-12-23"
 
-# Verify installations and print versions for debugging
-# Note: Some CLIs may hang on --version, so we use timeout for safety:
-# - Most AI CLIs (claude, copilot, codex, gemini, opencode) work fine with timeout
-# - agent-browser and mcp-inspector are checked via 'which' because they may hang
-#   or start interactive servers when run with --version
-RUN echo "=== Core Layer Installation Verification ===" \
-    && echo "Python: $(python --version)" \
-    && echo "Node: $(node --version)" \
-    && echo "pnpm: $(pnpm --version)" \
-    && echo "uv: $(/home/vscode/.local/bin/uv --version)" \
-    && echo "--- AI Coding CLIs ---" \
-    && echo "claude: $(timeout 30 claude --version 2>&1 || echo 'not installed')" \
-    && echo "copilot: $(timeout 30 copilot --version 2>&1 || echo 'not installed')" \
-    && echo "codex: $(timeout 30 codex --version 2>&1 || echo 'not installed')" \
-    && echo "gemini: $(timeout 30 gemini --version 2>&1 || echo 'not installed')" \
-    && echo "opencode: $(timeout 30 opencode --version 2>&1 || echo 'not installed')" \
-    && echo "herdr: $(timeout 30 herdr --version 2>&1 || echo 'not installed')" \
-    && echo "kiro: $(timeout 30 kiro --version 2>&1 || echo 'not installed')" \
-    && echo "agent-browser: $(which agent-browser >/dev/null 2>&1 && echo 'installed' || echo 'not installed')" \
-    && echo "mcp-inspector: $(which mcp-inspector >/dev/null 2>&1 && echo 'installed' || echo 'not installed')" \
-    && echo "PATH: $PATH" \
-    # Hard gate: fail the build if a must-work CLI is broken, so a
-    # non-functional image can never ship silently again. copilot and kiro
-    # are intentionally excluded (copilot: musl/Node-24 base-image limitation;
-    # kiro: not published to the npm registry).
-    # Timeouts are generous (60s) because in CI the linux/arm64 leg is built
-    # under QEMU emulation on an amd64 runner, where Node CLI startup is slow.
-    # A genuinely broken CLI errors immediately, so the gate still catches it.
-    && echo "--- Verifying required CLIs are functional ---" \
-    && for c in claude codex gemini opencode herdr; do \
-         if ! command -v "$c" >/dev/null 2>&1; then \
-           echo "FATAL: $c is not installed (command not found)" >&2; exit 1; \
-         elif err="$(timeout 60 "$c" --version 2>&1 >/dev/null)"; then \
-           echo "OK: $c"; \
-         else \
-           echo "FATAL: $c is installed but not functional: ${err:-(no stderr; non-zero exit or timeout)}" >&2; exit 1; \
-         fi; \
-       done \
+# Fail the build unless every CLI this image ships starts.
+COPY --chmod=0755 verify-clis.sh /usr/local/bin/daax-verify-clis
+RUN daax-verify-clis python node pnpm uv claude copilot codex gemini opencode herdr \
+        agent-browser mcp-inspector \
     && daax-verify-herdr build
 
 # Default command

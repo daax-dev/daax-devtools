@@ -141,13 +141,9 @@ RUN chmod +x /tmp/install-herdr.sh /usr/local/bin/daax-verify-herdr \
     && /tmp/install-herdr.sh \
     && rm -f /tmp/install-herdr.sh
 
-RUN /usr/local/go/bin/go version \
-    && git-lfs version \
-    && test -u /usr/local/bin/fixuid \
-    && python3 --version \
-    && uv --version \
-    && rustc --version \
-    && herdr --version \
+COPY --chmod=0755 verify-clis.sh /usr/local/bin/daax-verify-clis
+RUN test -u /usr/local/bin/fixuid \
+    && daax-verify-clis code-server herdr go git-lfs python3 uv rustc cargo \
     && daax-verify-herdr build
 
 LABEL org.opencontainers.image.title="Daax Code Server"

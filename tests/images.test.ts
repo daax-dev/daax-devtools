@@ -3,7 +3,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const DIR = join(import.meta.dir, "..", "devcontainer");
-const read = (path: string) => readFileSync(join(DIR, path), "utf8");
+/** A file with any ARG version defaults it sets filled in. */
+const read = (path: string) => {
+  const text = readFileSync(join(DIR, path), "utf8");
+  const defaults = new Map([...text.matchAll(/^ARG (\w+_VERSION)=(\S+)$/gm)].map((match) => [match[1]!, match[2]!]));
+  return text.replaceAll(/\$\{(\w+)\}/g, (whole, name: string) => defaults.get(name) ?? whole);
+};
 
 const dockerfiles = Object.fromEntries(
   [

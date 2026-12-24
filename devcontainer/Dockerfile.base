@@ -242,21 +242,10 @@ LABEL org.opencontainers.image.licenses="MIT"
 LABEL org.opencontainers.image.base.name="node:22-bookworm-slim"
 
 # Verify base installations
-RUN echo "=== Base Installation Verification ===" \
-    && echo "Python: $(python --version)" \
-    && echo "Node: $(node --version)" \
-    && echo "npm: $(npm --version)" \
-    && echo "pnpm: $(pnpm --version)" \
-    && echo "uv: $(/home/vscode/.local/bin/uv --version)" \
-    && echo "gh: $(gh --version | head -1)" \
-    && echo "oh-my-posh: $(oh-my-posh --version)" \
-    && echo "--- Developer Tools ---" \
-    && echo "tmux: $(tmux -V)" \
-    && echo "nvim: $(nvim --version | head -1)" \
-    && echo "fzf: $(fzf --version)" \
-    && echo "--- Locale (UTF-8 for Unicode support) ---" \
-    && echo "LANG: $LANG" \
-    && echo "LC_ALL: $LC_ALL"
+COPY --chmod=0755 verify-clis.sh /usr/local/bin/daax-verify-clis
+RUN daax-verify-clis python node npm pnpm uv gh git zsh jq tmux nvim btop fzf asciinema \
+        oh-my-posh ruff pytest claude-code-transcripts \
+    && echo "LANG: $LANG LC_ALL: $LC_ALL"
 
 # Default command
 CMD ["zsh"]

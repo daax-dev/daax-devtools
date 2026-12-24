@@ -15,6 +15,30 @@ ENV CGO_ENABLED=0
 RUN go install "github.com/junegunn/fzf@v${FZF_VERSION}" \
     && /go/bin/fzf --version
 
+# backlog.md builder stage. The npm package only carries a glibc binary, which
+# does not start on Alpine, so compile the tagged source for musl. The compiler
+# runs on the build host's architecture; `bun-target` only supplies the runtime
+# that is embedded for the target, so nothing here runs under emulation.
+FROM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS bun-target
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS backlog-builder
+ARG TARGETARCH
+ARG BACKLOG_VERSION=2.0.5
+ARG BACKLOG_COMMIT=eadc94ecff417a8180e1ed66c14f05220e2e5b7f
+RUN apk add --no-cache git \
+    && git clone --quiet --depth 1 --branch "v${BACKLOG_VERSION}" https://github.com/MrLesk/Backlog.md /src \
+    && cd /src \
+    && test "$(git rev-parse HEAD)" = "${BACKLOG_COMMIT}" \
+    && bun install --frozen-lockfile --ignore-scripts
+COPY --from=bun-target /usr/local/bin/bun /bun-target
+RUN case "${TARGETARCH}" in \
+        "amd64") BUN_ARCH="x64" ;; \
+        "arm64") BUN_ARCH="arm64" ;; \
+        *) echo "Unsupported arch: ${TARGETARCH}" && exit 1 ;; \
+    esac \
+    && cd /src \
+    && BACKLOG_BUILD_TARGET="bun-linux-${BUN_ARCH}-musl" BACKLOG_BUILD_EXECUTABLE_PATH=/bun-target \
+       bun scripts/build.ts
+
 # Python 3.14: 3.13.x carries CVE-2026-6100 in CPython with no stable 3.13 fix
 # (fixed in 3.14.5+). The 3.14 DHI base is 0-critical.
 FROM dhi.io/python:3.14-alpine3.22-dev
@@ -106,11 +130,12 @@ RUN mkdir -p "$PNPM_HOME" && pnpm config set global-bin-dir "$PNPM_HOME"
 # default, otherwise shipping a non-functional `claude` shim).
 # Pinned to the latest tag (2026-12-23) so a rebuild busts this layer and ships
 # the current Claude Code rather than a cache-frozen older build.
-RUN pnpm install -g --allow-build=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.357 \
+ARG CLAUDE_CODE_VERSION=2.1.357
+RUN pnpm install -g --allow-build=@anthropic-ai/claude-code @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
     && timeout 15 claude --version
 
-# Install task management
-RUN pnpm install -g backlog.md || echo "backlog.md install skipped"
+# Install task management (see the backlog-builder stage)
+COPY --from=backlog-builder --chmod=0755 /src/dist/backlog /usr/local/bin/backlog
 
 # Install flowspec
 # flowspec is core to the lean image, so this must succeed (no silent skip).
@@ -153,16 +178,10 @@ RUN chmod +x /tmp/install-herdr.sh /usr/local/bin/daax-verify-herdr \
     && rm -f /tmp/install-herdr.sh
 USER vscode
 
-# Verify
-RUN echo "=== Lean Image Verification ===" \
-    && echo "Python: $(python --version)" \
-    && echo "Node: $(node --version)" \
-    && echo "pnpm: $(pnpm --version)" \
-    && echo "uv: $(/home/vscode/.local/bin/uv --version)" \
-    && echo "gh: $(gh --version | head -1)" \
-    && echo "flowspec: $(flowspec --version 2>&1 || echo 'not installed')" \
-    && echo "claude: $(claude --version 2>&1 || echo 'not installed')" \
-    && echo "herdr: $(herdr --version 2>&1 || echo 'not installed')" \
+# Fail the build unless every CLI this image ships starts.
+COPY --chmod=0755 verify-clis.sh /usr/local/bin/daax-verify-clis
+RUN daax-verify-clis python node npm pnpm uv gh git zsh jq tmux fzf ruff pytest \
+        claude flowspec backlog herdr \
     && daax-verify-herdr build
 
 LABEL org.opencontainers.image.title="Daax Lean"

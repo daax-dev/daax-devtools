@@ -27,15 +27,17 @@
 # =============================================================================
 # Last updated: 2026-12-23
 # Flowspec: v0.4.004 (pinned)
-# Backlog.md: backlog.md (latest - needs ignore-scripts=false for postinstall)
-# Claude Code: @anthropic-ai/claude-code (latest)
-# GitHub Copilot: @github/copilot (NEW - migrated from @githubnext/github-copilot-cli)
-# OpenAI Codex: @openai/codex (latest)
-# Google Gemini: @google/gemini-cli (latest)
-# Agent Browser: agent-browser (latest)
-# MCP Inspector: @modelcontextprotocol/inspector (latest) - for debugging MCP servers
-# Kiro CLI: kiro-cli (latest) - AWS AI coding agent (curl installer)
-# Get Shit Done: get-shit-done-cc (latest) - Meta-prompting system for Claude Code
+# Backlog.md: backlog.md@2.0.5 (pinned)
+# OpenSpec: @fission-ai/openspec@2.4.2 (pinned)
+# Claude Code: @anthropic-ai/claude-code@2.1.357 (pinned, as in Dockerfile.core)
+# GitHub Copilot: @github/copilot@1.0.129 (pinned, as in Dockerfile.core)
+# OpenAI Codex: @openai/codex@0.180.0 (pinned, as in Dockerfile.core)
+# Google Gemini: @google/gemini-cli@0.74.1 (pinned, as in Dockerfile.core)
+# OpenCode: opencode-ai@1.19.6 (pinned, as in Dockerfile.core)
+# Agent Browser: agent-browser@0.45.1 (pinned, as in Dockerfile.core)
+# MCP Inspector: @modelcontextprotocol/inspector@2.20.0 (pinned, as in Dockerfile.core)
+# Kiro CLI: only with KIRO_INSTALL_SHA256 set - AWS AI coding agent (curl installer)
+# Get Shit Done: get-shit-done-cc@1.42.3 (pinned) - Meta-prompting system for Claude Code
 # Herdr: 0.9.5 (pinned; checksum verified) - terminal workspace manager for agents
 # =============================================================================
 
@@ -98,7 +100,6 @@ RUN set -eu; \
 # AI CODING ASSISTANT CLIs - This layer updates frequently
 # =============================================================================
 # Install AI coding assistant CLIs
-# Note: These are optional, best-effort installs. Some packages may not be published yet.
 # pnpm v10+ blocks build scripts by default; we allow them for native modules
 # SECURITY: Package names verified against official sources (npm registry)
 # See post-create.sh for runtime installation with package existence checks
@@ -108,35 +109,41 @@ RUN set -eu; \
 # those postinstalls run during install and the CLIs are functional. The old
 # `pnpm approve-builds`/`pnpm rebuild -g` pair silently no-opped in non-TTY
 # builds, shipping broken `claude`/`opencode` shims.
-# CACHE-BUST COUPLING: the AI CLIs above are intentionally UNPINNED so a rebuild
-# fetches the current npm `latest`. CI passes no build-args, so the ONLY lever
-# that busts this layer is a text change on this RUN. The pinned
-# `get-shit-done-cc` version below doubles as that lever: bumping it forces the
-# whole layer to re-fetch the latest claude/copilot/codex/gemini/opencode. Do
-# NOT revert the gsd bump as "cosmetic" — that would silently freeze all the
-# CLIs at their last-built versions.
+# Every CLI is pinned to the version Dockerfile.core installs and is required:
+# one that fails to install fails the build. tests/agents-dockerfile.test.ts
+# keeps the two files in step.
+ARG CLAUDE_CODE_VERSION=2.1.357
+ARG COPILOT_VERSION=1.0.129
+ARG CODEX_VERSION=0.180.0
+ARG GEMINI_CLI_VERSION=0.74.1
+ARG OPENCODE_VERSION=1.19.6
+ARG AGENT_BROWSER_VERSION=0.45.1
+ARG MCP_INSPECTOR_VERSION=2.20.0
+ARG GSD_VERSION=1.42.3
 RUN pnpm config set global-bin-dir "${PNPM_HOME}" \
-    && pnpm install -g --allow-build=@anthropic-ai/claude-code @anthropic-ai/claude-code || echo "Note: Claude Code CLI not installed (optional - may require auth)" \
-    && pnpm install -g @github/copilot || echo "Note: GitHub Copilot CLI not installed (optional - requires Copilot subscription)" \
-    && pnpm install -g @openai/codex || echo "Note: OpenAI Codex CLI not installed (optional - requires ChatGPT subscription)" \
-    && pnpm install -g @google/gemini-cli || echo "Note: Gemini CLI not installed (optional - package may not be published yet)" \
-    && pnpm install -g --allow-build=opencode-ai opencode-ai || echo "Note: OpenCode CLI not installed (optional - package may not be published yet)" \
-    && pnpm install -g agent-browser || echo "Note: Agent Browser not installed (optional)" \
-    && pnpm install -g @modelcontextprotocol/inspector || echo "Note: MCP Inspector not installed (optional)" \
-    && pnpm install -g get-shit-done-cc@1.42.3 || echo "Note: Get Shit Done not installed (optional)"
+    && pnpm install -g --allow-build=@anthropic-ai/claude-code @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
+    && pnpm install -g @github/copilot@${COPILOT_VERSION} \
+    && pnpm install -g @openai/codex@${CODEX_VERSION} \
+    && pnpm install -g @google/gemini-cli@${GEMINI_CLI_VERSION} \
+    && pnpm install -g --allow-build=opencode-ai opencode-ai@${OPENCODE_VERSION} \
+    && pnpm install -g agent-browser@${AGENT_BROWSER_VERSION} \
+    && pnpm install -g @modelcontextprotocol/inspector@${MCP_INSPECTOR_VERSION} \
+    && pnpm install -g get-shit-done-cc@${GSD_VERSION}
 
 # =============================================================================
 # TASK MANAGEMENT & SPEC-DRIVEN DEVELOPMENT
 # =============================================================================
 # Install task management and spec-driven development tools
 # Note: Base image is now Debian (glibc), so no gcompat/musl workarounds needed
-RUN pnpm install -g backlog.md \
+ARG BACKLOG_VERSION=2.0.5
+RUN pnpm install -g backlog.md@${BACKLOG_VERSION} \
     && echo "backlog.md installed successfully" \
     && backlog --version
 USER vscode
 
-# Install openspec (optional - may not be published)
-RUN pnpm install -g @fission-ai/openspec || echo "openspec install skipped (optional)"
+# Install openspec
+ARG OPENSPEC_VERSION=2.4.2
+RUN pnpm install -g @fission-ai/openspec@${OPENSPEC_VERSION}
 
 # Fix pnpm package vulnerabilities by forcing semver upgrade
 # - CVE-2022-25883: semver@<7.5.2 -> >=7.5.2 (ReDoS vulnerability; fixed in semver 7.5.2)
@@ -207,38 +214,21 @@ LABEL org.opencontainers.image.vendor="jpoley"
 LABEL org.opencontainers.image.licenses="MIT"
 LABEL org.opencontainers.image.base.name="jpoley/daax-agents-base:latest"
 LABEL ai.daax.variant="agents"
-LABEL ai.daax.includes="claude-code,copilot,codex,gemini,opencode,herdr,kiro,agent-browser,mcp-inspector,get-shit-done-cc,backlog.md,openspec,flowspec"
+LABEL ai.daax.includes="claude-code,copilot,codex,gemini,opencode,herdr,agent-browser,mcp-inspector,get-shit-done-cc,backlog.md,openspec,flowspec"
+LABEL ai.daax.versions.claude-code="${CLAUDE_CODE_VERSION}"
+LABEL ai.daax.versions.copilot="${COPILOT_VERSION}"
+LABEL ai.daax.versions.codex="${CODEX_VERSION}"
+LABEL ai.daax.versions.gemini-cli="${GEMINI_CLI_VERSION}"
 LABEL ai.daax.versions.herdr="0.9.5"
 LABEL ai.daax.licenses.herdr="AGPL-3.0-or-later"
 LABEL ai.daax.source.herdr="https://github.com/ogulcancelik/herdr/archive/refs/tags/v0.9.5.tar.gz"
 
-# Verify installations and print versions for debugging
-# Note: Some CLIs may hang on --version, so we use timeout for safety:
-# - Most AI CLIs (claude, copilot, codex, gemini, opencode) work fine with timeout
-# - agent-browser and mcp-inspector are checked via 'which' because they may hang
-#   or start interactive servers when run with --version
-RUN echo "=== Tools Layer Installation Verification ===" \
-    && echo "Python: $(python --version)" \
-    && echo "Node: $(node --version)" \
-    && echo "pnpm: $(pnpm --version)" \
-    && echo "uv: $(/home/vscode/.local/bin/uv --version)" \
-    && echo "flowspec: $(flowspec --version 2>&1 || echo 'not installed')" \
-    && echo "--- AI Coding CLIs ---" \
-    && echo "claude: $(timeout 5 claude --version 2>&1 || echo 'not installed')" \
-    && echo "copilot: $(timeout 5 copilot --version 2>&1 || echo 'not installed')" \
-    && echo "codex: $(timeout 5 codex --version 2>&1 || echo 'not installed')" \
-    && echo "gemini: $(timeout 5 gemini --version 2>&1 || echo 'not installed')" \
-    && echo "opencode: $(timeout 5 opencode --version 2>&1 || echo 'not installed')" \
-    && echo "herdr: $(timeout 5 herdr --version 2>&1 || echo 'not installed')" \
-    && echo "kiro: $(timeout 5 kiro-cli --version 2>&1 || echo 'not installed')" \
-    && echo "agent-browser: $(which agent-browser >/dev/null 2>&1 && echo 'installed' || echo 'not installed')" \
-    && echo "mcp-inspector: $(which mcp-inspector >/dev/null 2>&1 && echo 'installed' || echo 'not installed')" \
-    && echo "gsd: $(which get-shit-done-cc >/dev/null 2>&1 && echo 'installed' || echo 'not installed')" \
-    && echo "--- Task Management ---" \
-    && echo "backlog: $(timeout 5 backlog --version 2>&1 || echo 'not installed')" \
-    && echo "openspec: $(timeout 5 openspec --version 2>&1 || echo 'not installed')" \
-    && daax-verify-herdr build \
-    && echo "PATH: $PATH"
+# Fail the build unless every CLI this image ships starts. Kiro is not listed:
+# it is only installed when KIRO_INSTALL_SHA256 is set.
+COPY --chmod=0755 verify-clis.sh /usr/local/bin/daax-verify-clis
+RUN daax-verify-clis python node pnpm uv claude copilot codex gemini opencode herdr \
+        agent-browser mcp-inspector get-shit-done-cc backlog openspec flowspec \
+    && daax-verify-herdr build
 
 # Default command
 CMD ["zsh"]
