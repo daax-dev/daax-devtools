@@ -89,7 +89,7 @@ RUN set -eu; \
       echo "Verifying checksum..."; \
       echo "${KIRO_INSTALL_SHA256}  /tmp/kiro-install.sh" | sha256sum -c -; \
       echo "Checksum verified."; \
-      /tmp/kiro-install.sh && echo "Kiro CLI installed successfully" || echo "Warning: Kiro CLI installation failed (optional - requires Kiro account)"; \
+      /tmp/kiro-install.sh; \
       rm -f /tmp/kiro-install.sh; \
     else \
       echo "Note: Skipping Kiro CLI installation (no KIRO_INSTALL_SHA256 provided)"; \
@@ -226,9 +226,12 @@ LABEL ai.daax.source.herdr="https://github.com/ogulcancelik/herdr/archive/refs/t
 # Fail the build unless every CLI this image ships starts. Kiro is not listed:
 # it is only installed when KIRO_INSTALL_SHA256 is set.
 COPY --chmod=0755 verify-clis.sh /usr/local/bin/daax-verify-clis
-RUN daax-verify-clis python node pnpm uv claude copilot codex gemini opencode herdr \
-        agent-browser mcp-inspector get-shit-done-cc backlog openspec flowspec \
-    && daax-verify-herdr build
+RUN daax-verify-clis python node pnpm uv claude=${CLAUDE_CODE_VERSION} copilot=${COPILOT_VERSION} \
+        codex=${CODEX_VERSION} gemini=${GEMINI_CLI_VERSION} opencode=${OPENCODE_VERSION} herdr=${HERDR_VERSION} \
+        agent-browser=${AGENT_BROWSER_VERSION} mcp-inspector=${MCP_INSPECTOR_VERSION} \
+        get-shit-done-cc=${GSD_VERSION} backlog=${BACKLOG_VERSION} openspec=${OPENSPEC_VERSION} flowspec \
+    && daax-verify-herdr build \
+    && { command -v kiro-cli >/dev/null || echo "Not installed (optional): kiro-cli"; }
 
 # Default command
 CMD ["zsh"]

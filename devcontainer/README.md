@@ -625,14 +625,16 @@ There is no CI in this repo — no `.github/workflows/` directory and no schedul
 - Single local image: `./rebuild.sh`.
 - Push to Docker Hub: `./push.sh`.
 
-Suggested cadence (manual): rebuild the base layer ~monthly to refresh system packages, and the tools layer ~weekly to pick up the latest AI CLIs.
+Suggested cadence (manual): rebuild the base layer ~monthly to refresh system packages, and the tools layer ~weekly after updating the pinned CLI versions.
 
 ### Image Checks
 
 Every image runs `daax-verify-clis` while it builds. It starts each CLI the
 image ships and fails the build if one is missing or does not start. When you
 add a CLI, pin its version, add it to that image's `daax-verify-clis` list and
-to its `ai.daax.includes` label.
+to its `ai.daax.includes` label. The check also compares the versions tools
+report with the pinned ones, so a rebuild never picks up a newer release: to
+update a tool, change its `ARG` in every Dockerfile that sets it.
 
 Pull requests that change `devcontainer/` or a shell script are linted, and the
 images they affect are built for amd64 without being pushed. To run the same

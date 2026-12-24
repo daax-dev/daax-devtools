@@ -80,7 +80,7 @@ LABEL ai.daax.source.herdr="https://github.com/ogulcancelik/herdr/archive/refs/t
 # Fail the build unless every CLI this image ships starts, core's included.
 COPY --chmod=0755 verify-clis.sh /usr/local/bin/daax-verify-clis
 RUN daax-verify-clis python node pnpm uv claude copilot codex gemini opencode herdr \
-        agent-browser mcp-inspector openspec \
+        agent-browser mcp-inspector openspec=${OPENSPEC_VERSION} \
     && daax-verify-herdr build
 
 # Default command

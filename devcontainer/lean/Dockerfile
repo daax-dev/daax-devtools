@@ -6,6 +6,9 @@
 #
 # Build: docker build -t daax-lean -f .devcontainer/lean/Dockerfile .devcontainer
 
+# Used by the backlog-builder stage and by the final check
+ARG BACKLOG_VERSION=2.0.5
+
 # fzf builder stage — build with a current Go toolchain to avoid the outdated
 # golang/stdlib CVEs shipped in Alpine's apk fzf and the upstream release binary.
 # buildx runs this stage per target platform, so GOARCH matches automatically.
@@ -22,7 +25,7 @@ RUN go install "github.com/junegunn/fzf@v${FZF_VERSION}" \
 FROM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS bun-target
 FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS backlog-builder
 ARG TARGETARCH
-ARG BACKLOG_VERSION=2.0.5
+ARG BACKLOG_VERSION
 ARG BACKLOG_COMMIT=eadc94ecff417a8180e1ed66c14f05220e2e5b7f
 RUN apk add --no-cache git \
     && git clone --quiet --depth 1 --branch "v${BACKLOG_VERSION}" https://github.com/MrLesk/Backlog.md /src \
@@ -48,6 +51,8 @@ FROM dhi.io/python:3.14-alpine3.22-dev
 # Alpine's npm only bootstraps the current npm and pnpm. Remove it in the same
 # layer: a copy left in any layer ships its outdated bundled dependencies, which
 # fail the publish CVE gate.
+ARG NPM_VERSION=12.2.3
+ARG PNPM_VERSION=12.30.1
 RUN apk upgrade --no-cache && apk add --no-cache \
     bash \
     curl \
@@ -62,9 +67,9 @@ RUN apk upgrade --no-cache && apk add --no-cache \
     gzip \
     libc-utils \
     tmux \
-    && npm install -g npm@latest \
+    && npm install -g npm@${NPM_VERSION} \
     && npm cache clean --force \
-    && npm install -g pnpm \
+    && npm install -g pnpm@${PNPM_VERSION} \
     && apk del --no-cache npm
 
 # Install GitHub CLI
@@ -151,8 +156,10 @@ RUN printf 'hatchling<1.27\n' > /tmp/flowspec-build-constraints.txt \
     && rm -f /tmp/flowspec-build-constraints.txt
 
 # Python tools
-RUN /home/vscode/.local/bin/uv tool install ruff \
-    && /home/vscode/.local/bin/uv tool install pytest
+ARG RUFF_VERSION=0.17.8
+ARG PYTEST_VERSION=9.2.0
+RUN /home/vscode/.local/bin/uv tool install ruff==${RUFF_VERSION} \
+    && /home/vscode/.local/bin/uv tool install pytest==${PYTEST_VERSION}
 
 # Shell config
 RUN echo 'export PNPM_HOME="/home/vscode/.local/share/pnpm"' > /home/vscode/.zshenv \
@@ -180,8 +187,10 @@ USER vscode
 
 # Fail the build unless every CLI this image ships starts.
 COPY --chmod=0755 verify-clis.sh /usr/local/bin/daax-verify-clis
-RUN daax-verify-clis python node npm pnpm uv gh git zsh jq tmux fzf ruff pytest \
-        claude flowspec backlog herdr \
+ARG BACKLOG_VERSION
+RUN daax-verify-clis python node npm=${NPM_VERSION} pnpm=${PNPM_VERSION} uv=${UV_VERSION} gh=${GH_VERSION} \
+        git zsh jq tmux fzf ruff=${RUFF_VERSION} pytest=${PYTEST_VERSION} claude=${CLAUDE_CODE_VERSION} \
+        flowspec backlog=${BACKLOG_VERSION} herdr=${HERDR_VERSION} \
     && daax-verify-herdr build
 
 LABEL org.opencontainers.image.title="Daax Lean"

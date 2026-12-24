@@ -98,12 +98,14 @@ ENV LANG=en_US.UTF-8
 ENV LC_ALL=en_US.UTF-8
 ENV LANGUAGE=en_US.UTF-8
 
-# Upgrade npm to latest version to fix vulnerabilities in npm's internal dependencies
-RUN npm install -g npm@latest \
+# Upgrade npm to a current version to fix vulnerabilities in npm's internal dependencies
+ARG NPM_VERSION=12.2.3
+RUN npm install -g npm@${NPM_VERSION} \
     && npm cache clean --force
 
 # Install pnpm globally (after npm upgrade to use patched npm)
-RUN npm install -g pnpm
+ARG PNPM_VERSION=12.30.1
+RUN npm install -g pnpm@${PNPM_VERSION}
 
 # Install GitHub CLI from official releases with checksum verification
 # SECURITY: Alpine's github-cli package has outdated dependencies
@@ -187,9 +189,12 @@ COPY --chown=vscode:vscode daax.omp.json /home/vscode/.config/daax.omp.json
 RUN mkdir -p "$PNPM_HOME" && pnpm config set global-bin-dir "$PNPM_HOME"
 
 # Install Python development tools via uv (stable tools)
-RUN /home/vscode/.local/bin/uv tool install ruff \
-    && /home/vscode/.local/bin/uv tool install pytest \
-    && /home/vscode/.local/bin/uv tool install claude-code-transcripts
+ARG RUFF_VERSION=0.17.8
+ARG PYTEST_VERSION=9.2.0
+ARG CLAUDE_CODE_TRANSCRIPTS_VERSION=0.6
+RUN /home/vscode/.local/bin/uv tool install ruff==${RUFF_VERSION} \
+    && /home/vscode/.local/bin/uv tool install pytest==${PYTEST_VERSION} \
+    && /home/vscode/.local/bin/uv tool install claude-code-transcripts==${CLAUDE_CODE_TRANSCRIPTS_VERSION}
 
 # Create shell configuration for PATH, locale, and transcript settings
 RUN mkdir -p /home/vscode/.config/claude \
@@ -243,8 +248,9 @@ LABEL org.opencontainers.image.base.name="node:22-bookworm-slim"
 
 # Verify base installations
 COPY --chmod=0755 verify-clis.sh /usr/local/bin/daax-verify-clis
-RUN daax-verify-clis python node npm pnpm uv gh git zsh jq tmux nvim btop fzf asciinema \
-        oh-my-posh ruff pytest claude-code-transcripts \
+RUN daax-verify-clis python node npm=${NPM_VERSION} pnpm=${PNPM_VERSION} uv=${UV_VERSION} gh=${GH_VERSION} \
+        git zsh jq tmux nvim btop fzf asciinema oh-my-posh ruff=${RUFF_VERSION} pytest=${PYTEST_VERSION} \
+        claude-code-transcripts=${CLAUDE_CODE_TRANSCRIPTS_VERSION} \
     && echo "LANG: $LANG LC_ALL: $LC_ALL"
 
 # Default command

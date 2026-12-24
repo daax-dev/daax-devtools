@@ -31,12 +31,11 @@
 # Google Gemini:  @google/gemini-cli@0.74.1           (pinned; dist-tag latest)
 # OpenCode:       opencode-ai@1.19.6                  (pinned; dist-tag latest)
 # Herdr:          0.9.5                               (pinned; checksum verified)
-# Kiro CLI:       @anthropic-ai/kiro                  (UNAVAILABLE — npm 404; install falls back gracefully)
 # Agent Browser:  agent-browser@0.45.1                (pinned; dist-tag latest)
 # MCP Inspector:  @modelcontextprotocol/inspector@2.20.0 (pinned; dist-tag latest)
 #
 # Pin pass scope: daax-dev/daax-web issues #3, #6, #7, #8, #9, master #4.
-# Issue #5 (Kiro) stays open — @anthropic-ai/kiro is not on the npm registry.
+# Issue #5 (Kiro) stays open — Kiro is not on the npm registry, so it is not installed.
 # Issue #10 (OpenClaw) stays open — no install exists in this repo.
 # =============================================================================
 
@@ -63,9 +62,7 @@ COPY --chown=vscode:vscode daax.omp.json /home/vscode/.config/daax.omp.json
 # `docker build --build-arg CLI_REFRESH=$(date +%s) ...`.
 ARG CLI_REFRESH=0
 # Every CLI is required, so none has an `|| echo` fallback: one that fails to
-# install fails the build. Kiro is the exception, because its npm package does
-# not exist; it has its own subshell so that its fallback cannot hide an earlier
-# failure. The image does not claim to ship it.
+# install fails the build.
 # pnpm v10+ blocks dependency build scripts by default, which skips the
 # platform-native optionalDependency postinstall for claude-code and opencode,
 # leaving `claude`/`opencode` as non-functional shims ("native binary not
@@ -92,8 +89,7 @@ RUN echo "CLI refresh token: ${CLI_REFRESH}" \
     && pnpm install -g @google/gemini-cli@${GEMINI_CLI_VERSION} \
     && pnpm install -g --allow-build=opencode-ai opencode-ai@${OPENCODE_VERSION} \
     && pnpm install -g agent-browser@${AGENT_BROWSER_VERSION} \
-    && pnpm install -g @modelcontextprotocol/inspector@${MCP_INSPECTOR_VERSION} \
-    && ( pnpm install -g @anthropic-ai/kiro || echo "Note: Kiro CLI not installed (not published to npm)" )
+    && pnpm install -g @modelcontextprotocol/inspector@${MCP_INSPECTOR_VERSION}
 
 # Fix pnpm package vulnerabilities by forcing semver upgrade
 # - CVE-2022-25883: semver@<7.5.2 -> >=7.5.2 (ReDoS vulnerability; fixed in semver 7.5.2)
@@ -156,8 +152,9 @@ LABEL ai.daax.versions.pinned-as-of="2026-12-23"
 
 # Fail the build unless every CLI this image ships starts.
 COPY --chmod=0755 verify-clis.sh /usr/local/bin/daax-verify-clis
-RUN daax-verify-clis python node pnpm uv claude copilot codex gemini opencode herdr \
-        agent-browser mcp-inspector \
+RUN daax-verify-clis python node pnpm uv claude=${CLAUDE_CODE_VERSION} copilot=${COPILOT_VERSION} \
+        codex=${CODEX_VERSION} gemini=${GEMINI_CLI_VERSION} opencode=${OPENCODE_VERSION} herdr=${HERDR_VERSION} \
+        agent-browser=${AGENT_BROWSER_VERSION} mcp-inspector=${MCP_INSPECTOR_VERSION} \
     && daax-verify-herdr build
 
 # Default command

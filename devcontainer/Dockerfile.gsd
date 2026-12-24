@@ -83,7 +83,7 @@ LABEL ai.daax.versions.pinned-as-of="2026-07-06"
 # Fail the build unless every CLI this image ships starts, core's included.
 COPY --chmod=0755 verify-clis.sh /usr/local/bin/daax-verify-clis
 RUN daax-verify-clis python node pnpm uv claude copilot codex gemini opencode herdr \
-        agent-browser mcp-inspector get-shit-done-cc \
+        agent-browser mcp-inspector get-shit-done-cc=${GSD_VERSION} \
     && daax-verify-herdr build
 
 # Default command

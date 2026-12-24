@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const DIR = join(import.meta.dir, "..", "devcontainer");
-/** A Dockerfile with its ARG version defaults filled in. */
+/** A Dockerfile with its ARG defaults filled in. */
 const read = (name: string) => {
   const text = readFileSync(join(DIR, name), "utf8");
-  const defaults = new Map([...text.matchAll(/^ARG (\w+_VERSION)=(\S+)$/gm)].map((match) => [match[1]!, match[2]!]));
+  const defaults = new Map([...text.matchAll(/^ARG (\w+)=(\S+)$/gm)].map((match) => [match[1]!, match[2]!]));
   return text.replaceAll(/\$\{(\w+)\}/g, (whole, name: string) => defaults.get(name) ?? whole);
 };
 
@@ -133,6 +133,7 @@ describe("shipped CLIs are checked", () => {
     instructions(name)
       .filter((line) => /^RUN .*\bdaax-verify-clis /.test(line))
       .flatMap((line) => line.match(/daax-verify-clis ([^&;]+)/)![1]!.trim().split(/\s+/));
+  const checkedNames = (name: string) => checked(name).map((item) => item.split("=")[0]!);
 
   for (const name of [
     "Dockerfile",
@@ -147,14 +148,35 @@ describe("shipped CLIs are checked", () => {
       const claimed = claims(name)
         .flatMap((item) => (item === "core" ? claims("Dockerfile.core") : [item]))
         .map((item) => COMMANDS[item] ?? item);
-      expect(checked(name)).toEqual(expect.arrayContaining(claimed));
+      expect(checkedNames(name)).toEqual(expect.arrayContaining(claimed));
     });
   }
 
   test("the base image starts the tools it installs", () => {
-    expect(checked("Dockerfile.base")).toEqual(
+    expect(checkedNames("Dockerfile.base")).toEqual(
       expect.arrayContaining(["python", "node", "npm", "pnpm", "uv", "gh", "tmux", "nvim", "fzf", "ruff", "pytest"]),
     );
+  });
+
+  test("the version of every tool an image pins is checked", () => {
+    const TOOLS: Record<string, string> = {
+      "@anthropic-ai/claude-code": "claude",
+      "@github/copilot": "copilot",
+      "@openai/codex": "codex",
+      "@google/gemini-cli": "gemini",
+      "opencode-ai": "opencode",
+      "@modelcontextprotocol/inspector": "mcp-inspector",
+      "backlog.md": "backlog",
+      "@fission-ai/openspec": "openspec",
+    };
+    for (const name of ["Dockerfile.base", "Dockerfile.core", "Dockerfile", "Dockerfile.flowspec", "Dockerfile.gsd", "Dockerfile.openspec", "lean/Dockerfile"]) {
+      const text = instructions(name).join("\n");
+      const npm = [...text.matchAll(/npm install -g (?:--\S+ )*(@?[^@\s]+)@(\S+)/g)];
+      const uv = [...text.matchAll(/uv tool install ([\w-]+)==(\S+)/g)];
+      const expected = [...npm, ...uv].map((match) => `${TOOLS[match[1]!] ?? match[1]}=${match[2]}`);
+      expect(expected.length).toBeGreaterThan(0);
+      expect(checked(name)).toEqual(expect.arrayContaining(expected));
+    }
   });
 
   test("no check hides a missing CLI", () => {
@@ -199,6 +221,16 @@ describe("verify-clis.sh", () => {
     expect(output).toContain("broken");
     expect(output).toContain("wrong libc");
     expect(output).toContain("absent");
+  });
+
+  test("fails when a CLI does not report the pinned version", () => {
+    expect(verify("good=1.2.3").exitCode).toBe(0);
+    const { exitCode, output } = verify("good=1.2.4");
+    expect(exitCode).toBe(1);
+    expect(output).toContain("1.2.4");
+    // Part of a longer version is not a match.
+    expect(verify("good=2.3").exitCode).toBe(1);
+    expect(verify("good=1.2").exitCode).toBe(1);
   });
 
   test("rejects an empty list", () => {
