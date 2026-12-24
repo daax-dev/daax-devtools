@@ -36,8 +36,14 @@ describe("workflow jobs", () => {
     };
     for (const event of ["push", "pull_request"] as const) {
       expect(on[event].paths).toEqual(
-        expect.arrayContaining(["devcontainer/**", ".github/actions/**", ".github/workflows/**"]),
+        expect.arrayContaining(["devcontainer/**", "scripts/**", ".github/actions/**", ".github/workflows/**"]),
       );
     }
+  });
+
+  test("the pull request image check uses no secrets and pushes nothing", () => {
+    const text = readFileSync(join(DIR, "devcontainer-check.yml"), "utf8");
+    expect(text).toContain("pull_request:");
+    expect(text).not.toMatch(/secrets\.|pull_request_target|--push|push: true/);
   });
 });

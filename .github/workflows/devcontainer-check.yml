@@ -1,0 +1,50 @@
+name: devcontainer-check
+
+# Checks pull requests that touch the devcontainer images: lints the scripts and
+# Dockerfiles, then builds the images the change affects (amd64, not published).
+# Each build starts every CLI the image ships and fails if one does not start.
+
+on:
+  pull_request:
+    paths:
+      - devcontainer/**
+      - "**.sh"
+      - .github/workflows/devcontainer-check.yml
+
+concurrency:
+  group: devcontainer-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Shell scripts
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
+
+      - name: Dockerfiles (errors only)
+        # This image sets a command but no entrypoint, so `hadolint` must be named.
+        run: |
+          docker run --rm -v "$PWD/devcontainer:/d:ro" -w /d \
+            hadolint/hadolint:v2.17.0@sha256:fcfb13bca1f605f3eb57d6afe57feb3451d1d4cbdfee1d3bdeeb3e7275b0f569 \
+            hadolint --failure-threshold error Dockerfile Dockerfile.base Dockerfile.code-server \
+            Dockerfile.core Dockerfile.flowspec Dockerfile.gsd Dockerfile.openspec lean/Dockerfile
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Build and check the images this change affects
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/check-images.sh "$BASE_SHA"

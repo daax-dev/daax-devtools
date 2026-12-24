@@ -14,7 +14,7 @@ on:
     paths:
       - src/generate-tests/**
       - tests/**
-      - scripts/verify-generated.sh
+      - scripts/**
       - package.json
       - bun.lock
       - tsconfig.json
@@ -25,7 +25,7 @@ on:
     paths:
       - src/generate-tests/**
       - tests/**
-      - scripts/verify-generated.sh
+      - scripts/**
       - package.json
       - bun.lock
       - tsconfig.json
